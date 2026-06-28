@@ -29,10 +29,9 @@
         "resource": "message",
         "operation": "getAll",
         "returnAll": false,
-        "limit": 20,
+        "limit": 10,
         "filters": { "q": "is:unread in:inbox" },
-        "options": { "format": "full" },
-        "simple": false
+        "options": { "format": "full" }
       },
       "credentials": {
         "gmailOAuth2": { "name": "Google OAuth2 (Sebastian) - Gmail" }
@@ -49,9 +48,9 @@
         "operation": "getAll",
         "calendar": {
           "__rl": true,
-          "value": "primary",
+          "value": "62c7bb20366afa7637ab2bd6c2601efe494653532db28a38f2e769a876267d3c@group.calendar.google.com",
           "mode": "list",
-          "cachedResultName": "primary"
+          "cachedResultName": "Formula 1"
         },
         "returnAll": true,
         "timeMin": "={{ $now.startOf('day').toISO() }}",
