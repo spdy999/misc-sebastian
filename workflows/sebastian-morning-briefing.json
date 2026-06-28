@@ -104,7 +104,7 @@
       "typeVersion": 2,
       "position": [784, 320],
       "parameters": {
-        "jsCode": "const today = new Date().toLocaleDateString('en-US', {\n  timeZone: 'Asia/Bangkok',\n  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'\n});\nconst all = $input.all();\nconst emailItems = all.filter(i => (i.json.payload?.headers || []).some(x => x.name === 'Subject'));\nconst emails = emailItems.length === 0 ? 'No unread emails.'\n  : emailItems.slice(0,15).map(i => {\n      const h = i.json.payload?.headers || [];\n      const subj = h.find(x=>x.name==='Subject')?.value || '(no subject)';\n      const from = h.find(x=>x.name==='From')?.value || '';\n      return `- ${subj}${from?' | From: '+from:''}`;\n    }).join('\\n');\nconst calItems = all.filter(i => i.json.summary && i.json.start);\nconst events = calItems.length === 0 ? 'No calendar events today.'\n  : calItems.map(i => {\n      const start = i.json.start?.dateTime || i.json.start?.date || '';\n      const t = start.includes('T')\n        ? new Date(start).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'})\n        : 'All day';\n      return `- ${t}: ${i.json.summary}`;\n    }).join('\\n');\nconst taskItems = all.filter(i => i.json.title && i.json.kind==='tasks#task');\nconst tasks = taskItems.length === 0 ? 'No pending tasks.'\n  : taskItems.map(i => {\n      const due = i.json.due ? ` (due ${new Date(i.json.due).toLocaleDateString('en-US',{month:'short',day:'numeric'})})` : '';\n      return `- ${i.json.title}${due}`;\n    }).join('\\n');\nconst prompt = `You are Sebastian, a concise and warm personal assistant. Give a morning briefing in under 200 words.\\n\\nToday is ${today}.\\n\\nUNREAD EMAILS:\\n${emails}\\n\\nTODAY'S CALENDAR:\\n${events}\\n\\nPENDING TASKS:\\n${tasks}\\n\\nInstructions:\\n- Start with \"Good morning. Here is your briefing for ${today}.\"\\n- Highlight the most time-sensitive item first\\n- Be concise and actionable\\n- End with one brief motivational sentence`;\nreturn [{ json: { prompt, today, emailCount: emailItems.length, eventCount: calItems.length, taskCount: taskItems.length } }];"
+        "jsCode": "const today = new Date().toLocaleDateString('en-US', {\n  timeZone: 'Asia/Bangkok',\n  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'\n});\nconst all = $input.all();\nconst emailItems = all.filter(i => (i.json.payload?.headers || []).some(x => x.name === 'Subject'));\nconst emails = emailItems.length === 0 ? 'No unread emails.'\n  : emailItems.slice(0,15).map(i => {\n      const h = i.json.payload?.headers || [];\n      const subj = h.find(x=>x.name==='Subject')?.value || '(no subject)';\n      const from = h.find(x=>x.name==='From')?.value || '';\n      return `- ${subj}${from?' | From: '+from:''}`;\n    }).join('\\n');\nconst calItems = all.filter(i => i.json.summary && i.json.start);\nconst events = calItems.length === 0 ? 'No calendar events today.'\n  : calItems.map(i => {\n      const start = i.json.start?.dateTime || i.json.start?.date || '';\n      const t = start.includes('T')\n        ? new Date(start).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'})\n        : 'All day';\n      return `- ${t}: ${i.json.summary}`;\n    }).join('\\n');\nconst taskItems = all.flatMap(i => {\n  if (i.json.kind === 'tasks#tasks') return (i.json.items || []).filter(t => t.status !== 'completed');\n  if (i.json.title && i.json.kind === 'tasks#task') return [i.json];\n  return [];\n});\nconst tasks = taskItems.length === 0 ? 'No pending tasks.'\n  : taskItems.map(t => {\n      const due = t.due ? ` (due ${new Date(t.due).toLocaleDateString('en-US',{month:'short',day:'numeric'})})` : '';\n      return `- ${t.title}${due}`;\n    }).join('\\n');\nconst prompt = `You are Sebastian, a concise and warm personal assistant. Give a morning briefing in under 200 words.\\n\\nToday is ${today}.\\n\\nUNREAD EMAILS:\\n${emails}\\n\\nTODAY'S CALENDAR:\\n${events}\\n\\nPENDING TASKS:\\n${tasks}\\n\\nInstructions:\\n- Start with \"Good morning. Here is your briefing for ${today}.\"\\n- Highlight the most time-sensitive item first\\n- Be concise and actionable\\n- End with one brief motivational sentence`;\nreturn [{ json: { prompt, today, emailCount: emailItems.length, eventCount: calItems.length, taskCount: taskItems.length } }];"
       }
     },
     {
@@ -120,7 +120,7 @@
         "nodeCredentialType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ ({ \"contents\": [{ \"parts\": [{ \"text\": $json.prompt }] }], \"generationConfig\": { \"maxOutputTokens\": 512, \"temperature\": 0.7 } }) }}",
+        "jsonBody": "={{ ({ \"contents\": [{ \"parts\": [{ \"text\": $json.prompt }] }], \"generationConfig\": { \"maxOutputTokens\": 2048, \"temperature\": 0.7 } }) }}",
         "options": {}
       },
       "credentials": {
@@ -134,7 +134,7 @@
       "typeVersion": 2,
       "position": [1312, 320],
       "parameters": {
-        "jsCode": "const resp = $input.first().json;\nconst summary = resp.candidates?.[0]?.content?.parts?.[0]?.text || 'Briefing unavailable.';\nreturn [{ json: { summary } }];"
+        "jsCode": "const resp = $input.first().json;\nconst parts = resp.candidates?.[0]?.content?.parts || [];\nconst textPart = parts.find(p => !p.thought && p.text) || parts[0];\nconst summary = textPart?.text || 'Briefing unavailable.';\nreturn [{ json: { summary } }];"
       }
     },
     {
@@ -145,12 +145,12 @@
       "position": [1840, 320],
       "parameters": {
         "method": "POST",
-        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-tts-preview:generateContent",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ ({ \"contents\": [{ \"parts\": [{ \"text\": $json.summary }] }], \"generationConfig\": { \"response_modalities\": [\"AUDIO\"], \"speech_config\": { \"voice_config\": { \"prebuilt_voice_config\": { \"voice_name\": \"Aoede\" } } } } }) }}",
+        "jsonBody": "={{ ({ \"contents\": [{ \"parts\": [{ \"text\": $json.summary }] }], \"generationConfig\": { \"response_modalities\": [\"AUDIO\"], \"speech_config\": { \"voice_config\": { \"prebuilt_voice_config\": { \"voice_name\": \"Charon\" } } } } }) }}",
         "options": {}
       },
       "credentials": {
@@ -183,6 +183,21 @@
       },
       "credentials": {
         "telegramApi": { "name": "Telegram Bot (Sebastian)" }
+      }
+    },
+    {
+      "id": "play-mac",
+      "name": "Play on Mac",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2352, 640],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8765/play",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ \"audio\": $input.first().binary.audio.data }) }}",
+        "options": { "timeout": 10000 }
       }
     },
     {
@@ -222,8 +237,10 @@
     "Decode Audio": {
       "main": [[
         { "node": "Send Audio", "type": "main", "index": 0 },
-        { "node": "Send Text Summary", "type": "main", "index": 0 }
+        { "node": "Send Text Summary", "type": "main", "index": 0 },
+        { "node": "Play on Mac", "type": "main", "index": 0 }
       ]]
-    }
+    },
+    "Play on Mac": {}
   }
 }
