@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-Sebastian is a self-hosted personal AI morning briefing system. n8n (Docker) orchestrates a daily 7 AM Asia/Bangkok workflow that reads Gmail + Google Calendar (Formula 1 calendar) + Google Tasks, summarizes with Gemini, converts to speech via Gemini TTS, and sends audio + text to Telegram and plays on Mac speakers.
+Sebastian is a self-hosted personal AI morning briefing system. n8n (Docker) orchestrates a daily 9 AM Asia/Bangkok workflow that reads Gmail + Google Calendar (Formula 1 calendar) + Google Tasks, summarizes with Gemini, converts to speech via Gemini TTS, and sends audio + text to Telegram and plays on Mac speakers.
 
 ## Common Commands
 
@@ -34,7 +34,7 @@ Everything lives in a single n8n workflow (`workflows/sebastian-morning-briefing
 
 **Data flow:**
 ```
-Schedule (7AM) → Gmail + Get Calendar Events + Get Task Lists (parallel)
+Schedule (9AM) → Gmail + Get Calendar Events + Get Task Lists (parallel)
                                                  → Split Task Lists → Get Tasks Per List
               → Merge → Build Gemini Prompt (Code node)
               → Gemini Summary (HTTP Request) → Extract Summary Text (Code node)
@@ -43,17 +43,35 @@ Schedule (7AM) → Gmail + Get Calendar Events + Get Task Lists (parallel)
 ```
 
 **Key node details:**
-- **Get Emails**: Gmail node, `format=full` required (not `simple=true`) so `payload.headers` is available for subject/sender extraction. Limit 10.
+- **Get Emails**: Gmail node, `format=full`, limit 10. n8n Gmail node (typeVersion 2.1) extracts `Subject`, `From`, `To` as **top-level fields** on the item — do NOT read from `payload.headers` (it only contains `mimeType`). Use `i.json.Subject` / `i.json.From` directly.
 - **Get Calendar Events**: HTTP Request to Google Calendar API, Formula 1 calendar (`62c7bb20...@group.calendar.google.com`), `singleEvents=true` required for recurring events.
 - **Get Task Lists**: HTTP Request to `tasks.googleapis.com/tasks/v1/users/@me/lists` — fetches all task lists, not just `@default`.
 - **Split Task Lists**: Code node that splits the list response into one item per list (`{ listId, listTitle }`).
 - **Get Tasks Per List**: HTTP Request to `tasks.googleapis.com/tasks/v1/lists/{{ encodeURIComponent($json.listId) }}/tasks` — runs once per list.
 - **Merge All Data**: `mode=append`, `numberInputs=3` (one per data source).
 - **Build Gemini Prompt**: Tasks filtered to due-today only using Bangkok-timezone date string (`en-CA` locale). Tasks response is `{ kind: "tasks#tasks", items: [...] }` — must unwrap `items`.
-- **Gemini Summary**: `gemini-2.5-flash-lite` — not a thinking model, 512 token limit is sufficient. If switching to `gemini-2.5-flash` (thinking model), use `maxOutputTokens: 2048` and filter `thought: true` parts in Extract Summary Text.
+- **Gemini Summary**: `gemini-2.5-flash` (current). `gemini-2.5-flash-lite` is the lighter fallback. Uses `maxOutputTokens: 2048`.
 - **Extract Summary Text**: Uses `parts.find(p => !p.thought && p.text)` to skip thinking parts from thinking models.
 - **Gemini TTS**: `gemini-3.1-flash-tts-preview`, voice `Charon`. Returns raw PCM audio — little-endian (do NOT byte-swap). TTS models do NOT support `systemInstruction`. The Decode Audio code node wraps it in a WAV header; `sampleRate` must go at header offset 24, not 26.
 - **Play on Mac**: HTTP POST to `http://host.docker.internal:8765/play` with `$input.first().binary.audio.data` (base64 WAV). Handled by `audio_server.py` running as a LaunchAgent.
+
+## Mac Wake Schedule
+
+The Mac is scheduled to wake before n8n fires and sleep after it completes:
+
+```bash
+sudo pmset repeat wake MTWRFSU 08:55:00 sleep MTWRFSU 09:15:00
+# Verify:
+pmset -g sched
+```
+
+This is necessary when running on battery with the lid closed — without it, macOS sleeps before 9 AM and n8n misses the cron trigger.
+
+## Docker / Container Notes
+
+- `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` must be set in `docker-compose.yml` environment to allow `$env.TELEGRAM_CHAT_ID` in node expressions (blocked by default in n8n 2.27.4).
+- Use `docker stop sebastian-n8n && docker rm sebastian-n8n && docker compose up -d` (not `docker start`) to pick up env var changes — `docker start` reuses the old container.
+- Removing the container wipes the SQLite DB. Run `provision.py` to restore, then re-authorize Google OAuth creds in browser.
 
 ## Mac Audio Server
 
@@ -88,7 +106,7 @@ curl -s -X PATCH http://localhost:5678/rest/workflows/Nnzl9xlORvTjLg5g \
   -d @/tmp/workflow.json
 
 # Trigger manual run (always re-fetch workflow first, write payload to file)
-json.dump({"workflowData": wf, "runData": None, "startNodes": ["Every Morning 7AM"], "destinationNode": ""}, open('/tmp/run.json','w'))
+json.dump({"workflowData": wf, "runData": None, "startNodes": ["Every Morning 9AM"], "destinationNode": ""}, open('/tmp/run.json','w'))
 curl -s -X POST http://localhost:5678/rest/workflows/Nnzl9xlORvTjLg5g/run \
   -H "Cookie: n8n-auth=<JWT>" \
   -H "Content-Type: application/json" \
@@ -106,8 +124,8 @@ curl -s -X POST http://localhost:5678/rest/workflows/Nnzl9xlORvTjLg5g/run \
 
 | Model | Use | Free tier |
 |-------|-----|-----------|
-| `gemini-2.5-flash-lite` | Summary (current) | Higher RPM |
-| `gemini-2.5-flash` | Summary (fallback) | 20 RPM — use `maxOutputTokens: 2048` for thinking overhead |
+| `gemini-2.5-flash` | Summary (current) | 20 RPM — uses `maxOutputTokens: 2048` |
+| `gemini-2.5-flash-lite` | Summary (fallback) | Higher RPM |
 | `gemini-2.0-flash` | — | limit 0, requires billing |
 | `gemini-3.1-flash-tts-preview` | TTS (current) | — |
 | `gemini-2.5-flash-preview-tts` | TTS (fallback) | — |
