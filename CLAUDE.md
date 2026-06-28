@@ -30,7 +30,7 @@ After `provision.py`, open http://localhost:5678/credentials and manually author
 
 ## Architecture
 
-Everything lives in a single n8n workflow (`workflows/sebastian-morning-briefing.json`, workflow ID `ZfzZsV6BpgcU7cwX` on the local instance).
+Everything lives in a single n8n workflow (`workflows/sebastian-morning-briefing.json`, workflow ID `Nnzl9xlORvTjLg5g` on the local instance).
 
 **Data flow:**
 ```
@@ -82,14 +82,14 @@ curl -si -X POST http://localhost:5678/rest/login \
 # Extract: n8n-auth=<JWT> from Set-Cookie header
 
 # Update workflow
-curl -s -X PATCH http://localhost:5678/rest/workflows/ZfzZsV6BpgcU7cwX \
+curl -s -X PATCH http://localhost:5678/rest/workflows/Nnzl9xlORvTjLg5g \
   -H "Cookie: n8n-auth=<JWT>" \
   -H "Content-Type: application/json" \
   -d @/tmp/workflow.json
 
 # Trigger manual run (always re-fetch workflow first, write payload to file)
 json.dump({"workflowData": wf, "runData": None, "startNodes": ["Every Morning 7AM"], "destinationNode": ""}, open('/tmp/run.json','w'))
-curl -s -X POST http://localhost:5678/rest/workflows/ZfzZsV6BpgcU7cwX/run \
+curl -s -X POST http://localhost:5678/rest/workflows/Nnzl9xlORvTjLg5g/run \
   -H "Cookie: n8n-auth=<JWT>" \
   -H "Content-Type: application/json" \
   -d @/tmp/run.json
