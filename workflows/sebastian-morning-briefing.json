@@ -7,14 +7,14 @@
   "nodes": [
     {
       "id": "trigger",
-      "name": "Every Morning 7AM",
+      "name": "Every Morning 9AM",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [0, 304],
       "parameters": {
         "rule": {
           "interval": [
-            { "field": "cronExpression", "expression": "0 7 * * *" }
+            { "field": "cronExpression", "expression": "0 9 * * *" }
           ]
         }
       }
@@ -246,7 +246,7 @@
     }
   ],
   "connections": {
-    "Every Morning 7AM": {
+    "Every Morning 9AM": {
       "main": [[
         { "node": "Get Emails", "type": "main", "index": 0 },
         { "node": "Get Calendar Events", "type": "main", "index": 0 },
