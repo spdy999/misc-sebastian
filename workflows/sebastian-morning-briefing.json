@@ -1,0 +1,230 @@
+{
+  "name": "Sebastian Morning Briefing",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "trigger",
+      "name": "Every Morning 7AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 304],
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "0 7 * * *" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "gmail",
+      "name": "Get Emails",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [272, 160],
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 20,
+        "filters": { "q": "is:unread in:inbox" },
+        "options": { "format": "full" },
+        "simple": false
+      },
+      "credentials": {
+        "gmailOAuth2": { "name": "Google OAuth2 (Sebastian) - Gmail" }
+      }
+    },
+    {
+      "id": "gcal",
+      "name": "Get Calendar Events",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [272, 320],
+      "parameters": {
+        "resource": "event",
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "primary",
+          "mode": "list",
+          "cachedResultName": "primary"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $now.startOf('day').toISO() }}",
+        "timeMax": "={{ $now.endOf('day').toISO() }}",
+        "options": {
+          "singleEvents": true,
+          "orderBy": "startTime"
+        }
+      },
+      "credentials": {
+        "googleCalendarOAuth2Api": { "name": "Google OAuth2 (Sebastian) - Calendar" }
+      }
+    },
+    {
+      "id": "tasks",
+      "name": "Get Tasks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [272, 480],
+      "parameters": {
+        "method": "GET",
+        "url": "https://tasks.googleapis.com/tasks/v1/lists/@default/tasks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleTasksOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "showCompleted", "value": "false" },
+            { "name": "showDeleted", "value": "false" },
+            { "name": "maxResults", "value": "50" }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleTasksOAuth2Api": { "name": "Google OAuth2 (Sebastian) - Tasks" }
+      }
+    },
+    {
+      "id": "merge",
+      "name": "Merge All Data",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [528, 320],
+      "parameters": { "mode": "append", "numberInputs": 3 }
+    },
+    {
+      "id": "prompt",
+      "name": "Build Gemini Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [784, 320],
+      "parameters": {
+        "jsCode": "const today = new Date().toLocaleDateString('en-US', {\n  timeZone: 'Asia/Bangkok',\n  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'\n});\nconst all = $input.all();\nconst emailItems = all.filter(i => (i.json.payload?.headers || []).some(x => x.name === 'Subject'));\nconst emails = emailItems.length === 0 ? 'No unread emails.'\n  : emailItems.slice(0,15).map(i => {\n      const h = i.json.payload?.headers || [];\n      const subj = h.find(x=>x.name==='Subject')?.value || '(no subject)';\n      const from = h.find(x=>x.name==='From')?.value || '';\n      return `- ${subj}${from?' | From: '+from:''}`;\n    }).join('\\n');\nconst calItems = all.filter(i => i.json.summary && i.json.start);\nconst events = calItems.length === 0 ? 'No calendar events today.'\n  : calItems.map(i => {\n      const start = i.json.start?.dateTime || i.json.start?.date || '';\n      const t = start.includes('T')\n        ? new Date(start).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'})\n        : 'All day';\n      return `- ${t}: ${i.json.summary}`;\n    }).join('\\n');\nconst taskItems = all.filter(i => i.json.title && i.json.kind==='tasks#task');\nconst tasks = taskItems.length === 0 ? 'No pending tasks.'\n  : taskItems.map(i => {\n      const due = i.json.due ? ` (due ${new Date(i.json.due).toLocaleDateString('en-US',{month:'short',day:'numeric'})})` : '';\n      return `- ${i.json.title}${due}`;\n    }).join('\\n');\nconst prompt = `You are Sebastian, a concise and warm personal assistant. Give a morning briefing in under 200 words.\\n\\nToday is ${today}.\\n\\nUNREAD EMAILS:\\n${emails}\\n\\nTODAY'S CALENDAR:\\n${events}\\n\\nPENDING TASKS:\\n${tasks}\\n\\nInstructions:\\n- Start with \"Good morning. Here is your briefing for ${today}.\"\\n- Highlight the most time-sensitive item first\\n- Be concise and actionable\\n- End with one brief motivational sentence`;\nreturn [{ json: { prompt, today, emailCount: emailItems.length, eventCount: calItems.length, taskCount: taskItems.length } }];"
+      }
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1040, 320],
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ \"contents\": [{ \"parts\": [{ \"text\": $json.prompt }] }], \"generationConfig\": { \"maxOutputTokens\": 512, \"temperature\": 0.7 } }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": { "name": "Gemini API" }
+      }
+    },
+    {
+      "id": "extract",
+      "name": "Extract Summary Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1312, 320],
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst summary = resp.candidates?.[0]?.content?.parts?.[0]?.text || 'Briefing unavailable.';\nreturn [{ json: { summary } }];"
+      }
+    },
+    {
+      "id": "tts",
+      "name": "Gemini TTS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1840, 320],
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ \"contents\": [{ \"parts\": [{ \"text\": $json.summary }] }], \"generationConfig\": { \"response_modalities\": [\"AUDIO\"], \"speech_config\": { \"voice_config\": { \"prebuilt_voice_config\": { \"voice_name\": \"Aoede\" } } } } }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": { "name": "Gemini API" }
+      }
+    },
+    {
+      "id": "decode",
+      "name": "Decode Audio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2096, 320],
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst summary = $('Extract Summary Text').first().json.summary;\nconst b64 = input.candidates[0].content.parts[0].inlineData.data;\nconst mimeType = input.candidates[0].content.parts[0].inlineData.mimeType || '';\n\n// Raw PCM bytes from Gemini (little-endian)\nconst pcm = Buffer.from(b64, 'base64');\n\n// Parse sample rate from mimeType e.g. \"audio/L16;codec=pcm;rate=24000\"\nconst rateMatch = mimeType.match(/rate=(\\d+)/);\nconst sampleRate = rateMatch ? parseInt(rateMatch[1]) : 24000;\nconst numChannels = 1;\nconst bitsPerSample = 16;\nconst byteRate = sampleRate * numChannels * bitsPerSample / 8;\nconst blockAlign = numChannels * bitsPerSample / 8;\n\n// WAV header (44 bytes)\nconst header = Buffer.alloc(44);\nheader.write('RIFF', 0);\nheader.writeUInt32LE(36 + pcm.length, 4);\nheader.write('WAVE', 8);\nheader.write('fmt ', 12);\nheader.writeUInt32LE(16, 16);\nheader.writeUInt16LE(1, 20);\nheader.writeUInt16LE(numChannels, 22);\nheader.writeUInt32LE(sampleRate, 24);\nheader.writeUInt32LE(byteRate, 28);\nheader.writeUInt16LE(blockAlign, 32);\nheader.writeUInt16LE(bitsPerSample, 34);\nheader.write('data', 36);\nheader.writeUInt32LE(pcm.length, 40);\n\nconst wav = Buffer.concat([header, pcm]);\nreturn [{\n  json: { summary, audioBytes: pcm.length, sampleRate },\n  binary: { audio: { data: wav.toString('base64'), mimeType: 'audio/wav', fileName: 'sebastian-briefing.wav', fileExtension: 'wav' } }\n}];"
+      }
+    },
+    {
+      "id": "tg-audio",
+      "name": "Send Audio",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [2352, 208],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAudio",
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "binaryData": true,
+        "binaryPropertyName": "audio",
+        "additionalFields": { "caption": "Sebastian Morning Briefing" }
+      },
+      "credentials": {
+        "telegramApi": { "name": "Telegram Bot (Sebastian)" }
+      }
+    },
+    {
+      "id": "tg-text",
+      "name": "Send Text Summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [2352, 448],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.summary }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": { "name": "Telegram Bot (Sebastian)" }
+      }
+    }
+  ],
+  "connections": {
+    "Every Morning 7AM": {
+      "main": [[
+        { "node": "Get Emails", "type": "main", "index": 0 },
+        { "node": "Get Calendar Events", "type": "main", "index": 0 },
+        { "node": "Get Tasks", "type": "main", "index": 0 }
+      ]]
+    },
+    "Get Emails":          { "main": [[{ "node": "Merge All Data", "type": "main", "index": 0 }]] },
+    "Get Calendar Events": { "main": [[{ "node": "Merge All Data", "type": "main", "index": 1 }]] },
+    "Get Tasks":           { "main": [[{ "node": "Merge All Data", "type": "main", "index": 2 }]] },
+    "Merge All Data":      { "main": [[{ "node": "Build Gemini Prompt", "type": "main", "index": 0 }]] },
+    "Build Gemini Prompt": { "main": [[{ "node": "Gemini Summary", "type": "main", "index": 0 }]] },
+    "Gemini Summary":      { "main": [[{ "node": "Extract Summary Text", "type": "main", "index": 0 }]] },
+    "Extract Summary Text":{ "main": [[{ "node": "Gemini TTS", "type": "main", "index": 0 }]] },
+    "Gemini TTS":          { "main": [[{ "node": "Decode Audio", "type": "main", "index": 0 }]] },
+    "Decode Audio": {
+      "main": [[
+        { "node": "Send Audio", "type": "main", "index": 0 },
+        { "node": "Send Text Summary", "type": "main", "index": 0 }
+      ]]
+    }
+  }
+}
