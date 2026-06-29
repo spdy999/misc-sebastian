@@ -52,7 +52,7 @@ Schedule (9AM) → Gmail + Get Calendar Events + Get Task Lists (parallel)
 - **Build Gemini Prompt**: Tasks filtered to due-today only using Bangkok-timezone date string (`en-CA` locale). Tasks response is `{ kind: "tasks#tasks", items: [...] }` — must unwrap `items`.
 - **Gemini Summary**: `gemini-2.5-flash` (current). `gemini-2.5-flash-lite` is the lighter fallback. Uses `maxOutputTokens: 2048`.
 - **Extract Summary Text**: Uses `parts.find(p => !p.thought && p.text)` to skip thinking parts from thinking models.
-- **Gemini TTS**: `gemini-3.1-flash-tts-preview`, voice `Charon`. Returns raw PCM audio — little-endian (do NOT byte-swap). TTS models do NOT support `systemInstruction`. The Decode Audio code node wraps it in a WAV header; `sampleRate` must go at header offset 24, not 26.
+- **Gemini TTS**: `gemini-2.5-flash-preview-tts`, voice `Charon`. Returns raw PCM audio — little-endian (do NOT byte-swap). TTS models do NOT support `systemInstruction`. The Decode Audio code node wraps it in a WAV header; `sampleRate` must go at header offset 24, not 26.
 - **Play on Mac**: HTTP POST to `http://host.docker.internal:8765/play` with `$input.first().binary.audio.data` (base64 WAV). Handled by `audio_server.py` running as a LaunchAgent.
 
 ## Mac Wake Schedule
@@ -127,8 +127,7 @@ curl -s -X POST http://localhost:5678/rest/workflows/Nnzl9xlORvTjLg5g/run \
 | `gemini-2.5-flash` | Summary (current) | 20 RPM — uses `maxOutputTokens: 2048` |
 | `gemini-2.5-flash-lite` | Summary (fallback) | Higher RPM |
 | `gemini-2.0-flash` | — | limit 0, requires billing |
-| `gemini-3.1-flash-tts-preview` | TTS (current) | — |
-| `gemini-2.5-flash-preview-tts` | TTS (fallback) | — |
+| `gemini-2.5-flash-preview-tts` | TTS (current) | — |
 
 ## Credentials (n8n)
 

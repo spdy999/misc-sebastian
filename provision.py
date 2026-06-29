@@ -214,14 +214,14 @@ def main():
 Done! Sebastian is running.
 
   Workflow:  http://localhost:5678/workflow/{wf_id}
-  Schedule:  07:00 Asia/Bangkok daily
+  Schedule:  09:00 Asia/Bangkok daily
 
 IMPORTANT — authorize Google credentials in the browser:
   1. Open http://localhost:5678/credentials
   2. Click each Google credential → "Connect my account"
   3. Sign in with {env['N8N_EMAIL']}
 
-The workflow will fail until all three Google credentials are authorized.
+The workflow will fail until all Google credentials are authorized.
 """)
 
 
