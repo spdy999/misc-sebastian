@@ -10,11 +10,17 @@
       "name": "Every Morning 9AM",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [0, 304],
+      "position": [
+        0,
+        304
+      ],
       "parameters": {
         "rule": {
           "interval": [
-            { "field": "cronExpression", "expression": "0 9 * * *" }
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
           ]
         }
       }
@@ -24,17 +30,26 @@
       "name": "Get Emails",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
-      "position": [272, 160],
+      "position": [
+        272,
+        160
+      ],
       "parameters": {
         "resource": "message",
         "operation": "getAll",
         "returnAll": false,
         "limit": 20,
-        "filters": { "q": "is:unread in:inbox" },
-        "options": { "format": "full" }
+        "filters": {
+          "q": "is:unread in:inbox"
+        },
+        "options": {
+          "format": "full"
+        }
       },
       "credentials": {
-        "gmailOAuth2": { "name": "Google OAuth2 (Sebastian) - Gmail" }
+        "gmailOAuth2": {
+          "name": "Google OAuth2 (Sebastian) - Gmail"
+        }
       }
     },
     {
@@ -42,7 +57,10 @@
       "name": "Get Calendar Events",
       "type": "n8n-nodes-base.googleCalendar",
       "typeVersion": 1.3,
-      "position": [272, 320],
+      "position": [
+        272,
+        320
+      ],
       "parameters": {
         "resource": "event",
         "operation": "getAll",
@@ -61,7 +79,9 @@
         }
       },
       "credentials": {
-        "googleCalendarOAuth2Api": { "name": "Google OAuth2 (Sebastian) - Calendar" }
+        "googleCalendarOAuth2Api": {
+          "name": "Google OAuth2 (Sebastian) - Calendar"
+        }
       }
     },
     {
@@ -69,7 +89,10 @@
       "name": "Get Task Lists",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [272, 480],
+      "position": [
+        272,
+        480
+      ],
       "parameters": {
         "method": "GET",
         "url": "https://tasks.googleapis.com/tasks/v1/users/@me/lists",
@@ -78,7 +101,9 @@
         "options": {}
       },
       "credentials": {
-        "googleTasksOAuth2Api": { "name": "Google OAuth2 (Sebastian) - Tasks" }
+        "googleTasksOAuth2Api": {
+          "name": "Google OAuth2 (Sebastian) - Tasks"
+        }
       }
     },
     {
@@ -86,7 +111,10 @@
       "name": "Split Task Lists",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [528, 480],
+      "position": [
+        528,
+        480
+      ],
       "parameters": {
         "jsCode": "const lists = $input.first().json.items || [];\nreturn lists.map(l => ({ json: { listId: l.id, listTitle: l.title } }));"
       }
@@ -96,7 +124,10 @@
       "name": "Get Tasks Per List",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [784, 480],
+      "position": [
+        784,
+        480
+      ],
       "parameters": {
         "method": "GET",
         "url": "=https://tasks.googleapis.com/tasks/v1/lists/{{ encodeURIComponent($json.listId) }}/tasks",
@@ -105,15 +136,26 @@
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
-            { "name": "showCompleted", "value": "false" },
-            { "name": "showDeleted", "value": "false" },
-            { "name": "maxResults", "value": "50" }
+            {
+              "name": "showCompleted",
+              "value": "false"
+            },
+            {
+              "name": "showDeleted",
+              "value": "false"
+            },
+            {
+              "name": "maxResults",
+              "value": "50"
+            }
           ]
         },
         "options": {}
       },
       "credentials": {
-        "googleTasksOAuth2Api": { "name": "Google OAuth2 (Sebastian) - Tasks" }
+        "googleTasksOAuth2Api": {
+          "name": "Google OAuth2 (Sebastian) - Tasks"
+        }
       }
     },
     {
@@ -121,17 +163,26 @@
       "name": "Merge All Data",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
-      "position": [528, 320],
-      "parameters": { "mode": "append", "numberInputs": 3 }
+      "position": [
+        528,
+        320
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 4
+      }
     },
     {
       "id": "prompt",
       "name": "Build Gemini Prompt",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [784, 320],
+      "position": [
+        784,
+        320
+      ],
       "parameters": {
-        "jsCode": "const today = new Date().toLocaleDateString('en-US', {\n  timeZone: 'Asia/Bangkok',\n  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'\n});\nconst all = $input.all();\nconst emailItems = all.filter(i => i.json.Subject !== undefined && i.json.id && i.json.threadId);\nconst emails = emailItems.length === 0 ? 'No unread emails.'\n  : emailItems.slice(0,15).map(i => {\n      const subj = i.json.Subject || '(no subject)';\n      const from = i.json.From || '';\n      return `- ${subj}${from?' | From: '+from:''}`;\n    }).join('\\n');\nconst calItems = all.filter(i => i.json.summary && i.json.start);\nconst events = calItems.length === 0 ? 'No calendar events today.'\n  : calItems.map(i => {\n      const start = i.json.start?.dateTime || i.json.start?.date || '';\n      const t = start.includes('T')\n        ? new Date(start).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'})\n        : 'All day';\n      return `- ${t}: ${i.json.summary}`;\n    }).join('\\n');\nconst todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });\nconst taskItems = all.flatMap(i => {\n  if (i.json.kind === 'tasks#tasks') return (i.json.items || []).filter(t => t.status !== 'completed');\n  if (i.json.title && i.json.kind === 'tasks#task') return [i.json];\n  return [];\n}).filter(t => t.due && t.due.startsWith(todayStr));\nconst tasks = taskItems.length === 0 ? 'No tasks due today.'\n  : taskItems.map(t => `- ${t.title} (due today)`).join('\\n');\nconst prompt = `You are Sebastian, a concise and warm personal assistant. Give a morning briefing in under 200 words.\\n\\nToday is ${today}.\\n\\nUNREAD EMAILS:\\n${emails}\\n\\nTODAY'S CALENDAR:\\n${events}\\n\\nPENDING TASKS:\\n${tasks}\\n\\nInstructions:\\n- Start with \"Good morning. Here is your briefing for ${today}.\"\\n- Highlight the most time-sensitive item first\\n- Be concise and actionable\\n- End with one brief motivational sentence`;\nreturn [{ json: { prompt, today, emailCount: emailItems.length, eventCount: calItems.length, taskCount: taskItems.length } }];"
+        "jsCode": "const WMO = {\n  0:'Clear sky',1:'Mainly clear',2:'Partly cloudy',3:'Overcast',\n  45:'Foggy',48:'Icy fog',\n  51:'Light drizzle',53:'Moderate drizzle',55:'Dense drizzle',\n  61:'Slight rain',63:'Moderate rain',65:'Heavy rain',\n  80:'Rain showers',81:'Moderate showers',82:'Violent showers',\n  95:'Thunderstorm',96:'Thunderstorm with hail',99:'Thunderstorm with heavy hail'\n};\nconst today = new Date().toLocaleDateString('en-US', {\n  timeZone: 'Asia/Bangkok',\n  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'\n});\nconst all = $input.all();\n\n// Emails\nconst emailItems = all.filter(i => i.json.Subject !== undefined && i.json.id && i.json.threadId);\nconst emails = emailItems.length === 0 ? 'No unread emails.'\n  : emailItems.slice(0,15).map(i => {\n      const subj = i.json.Subject || '(no subject)';\n      const from = i.json.From || '';\n      return `- ${subj}${from?' | From: '+from:''}`;\n    }).join('\\n');\n\n// Calendar\nconst calItems = all.filter(i => i.json.summary && i.json.start);\nconst events = calItems.length === 0 ? 'No calendar events today.'\n  : calItems.map(i => {\n      const start = i.json.start?.dateTime || i.json.start?.date || '';\n      const t = start.includes('T')\n        ? new Date(start).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'})\n        : 'All day';\n      return `- ${t}: ${i.json.summary}`;\n    }).join('\\n');\n\n// Tasks\nconst todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });\nconst taskItems = all.flatMap(i => {\n  if (i.json.kind === 'tasks#tasks') return (i.json.items || []).filter(t => t.status !== 'completed');\n  if (i.json.title && i.json.kind === 'tasks#task') return [i.json];\n  return [];\n}).filter(t => t.due && t.due.startsWith(todayStr));\nconst tasks = taskItems.length === 0 ? 'No tasks due today.'\n  : taskItems.map(t => `- ${t.title} (due today)`).join('\\n');\n\n// Weather\nlet weather = 'Weather unavailable.';\nconst wxItem = all.find(i => i.json.current && i.json.daily && i.json.latitude !== undefined);\nif (wxItem) {\n  const c = wxItem.json.current;\n  const d = wxItem.json.daily;\n  const codeDesc = WMO[c.weather_code] || `Code ${c.weather_code}`;\n  const precip = d.precipitation_sum?.[0] ?? 0;\n  weather = `${codeDesc}. Temp: ${c.temperature_2m}\u00b0C (feels ${c.apparent_temperature}\u00b0C), max ${d.temperature_2m_max?.[0]}\u00b0C / min ${d.temperature_2m_min?.[0]}\u00b0C. Humidity: ${c.relative_humidity_2m}%. Wind: ${c.wind_speed_10m} km/h. Rain today: ${precip} mm.`;\n}\n\nconst prompt = `You are Sebastian, a concise and warm personal assistant. Give a morning briefing in under 220 words.\\n\\nToday is ${today}.\\n\\nWEATHER (Bangkok):\\n${weather}\\n\\nUNREAD EMAILS:\\n${emails}\\n\\nTODAY'S CALENDAR:\\n${events}\\n\\nPENDING TASKS:\\n${tasks}\\n\\nInstructions:\\n- Start with \"Good morning. Here is your briefing for ${today}.\"\\n- Mention the weather briefly (dress/umbrella tip if relevant)\\n- Highlight the most time-sensitive item first\\n- Be concise and actionable\\n- End with one brief motivational sentence`;\n\nreturn [{ json: { prompt, today, emailCount: emailItems.length, eventCount: calItems.length, taskCount: taskItems.length } }];"
       }
     },
     {
@@ -139,7 +190,10 @@
       "name": "Gemini Summary",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1040, 320],
+      "position": [
+        1040,
+        320
+      ],
       "parameters": {
         "method": "POST",
         "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
@@ -151,7 +205,9 @@
         "options": {}
       },
       "credentials": {
-        "httpHeaderAuth": { "name": "Gemini API" }
+        "httpHeaderAuth": {
+          "name": "Gemini API"
+        }
       }
     },
     {
@@ -159,7 +215,10 @@
       "name": "Extract Summary Text",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1312, 320],
+      "position": [
+        1312,
+        320
+      ],
       "parameters": {
         "jsCode": "const resp = $input.first().json;\nconst parts = resp.candidates?.[0]?.content?.parts || [];\nconst textPart = parts.find(p => !p.thought && p.text) || parts[0];\nconst summary = textPart?.text || 'Briefing unavailable.';\nreturn [{ json: { summary } }];"
       }
@@ -169,7 +228,10 @@
       "name": "Gemini TTS",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1840, 320],
+      "position": [
+        1840,
+        320
+      ],
       "parameters": {
         "method": "POST",
         "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent",
@@ -181,7 +243,9 @@
         "options": {}
       },
       "credentials": {
-        "httpHeaderAuth": { "name": "Gemini API" }
+        "httpHeaderAuth": {
+          "name": "Gemini API"
+        }
       }
     },
     {
@@ -189,7 +253,10 @@
       "name": "Decode Audio",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2096, 320],
+      "position": [
+        2096,
+        320
+      ],
       "parameters": {
         "jsCode": "const input = $input.first().json;\nconst summary = $('Extract Summary Text').first().json.summary;\nconst b64 = input.candidates[0].content.parts[0].inlineData.data;\nconst mimeType = input.candidates[0].content.parts[0].inlineData.mimeType || '';\n\n// Raw PCM bytes from Gemini (little-endian)\nconst pcm = Buffer.from(b64, 'base64');\n\n// Parse sample rate from mimeType e.g. \"audio/L16;codec=pcm;rate=24000\"\nconst rateMatch = mimeType.match(/rate=(\\d+)/);\nconst sampleRate = rateMatch ? parseInt(rateMatch[1]) : 24000;\nconst numChannels = 1;\nconst bitsPerSample = 16;\nconst byteRate = sampleRate * numChannels * bitsPerSample / 8;\nconst blockAlign = numChannels * bitsPerSample / 8;\n\n// WAV header (44 bytes)\nconst header = Buffer.alloc(44);\nheader.write('RIFF', 0);\nheader.writeUInt32LE(36 + pcm.length, 4);\nheader.write('WAVE', 8);\nheader.write('fmt ', 12);\nheader.writeUInt32LE(16, 16);\nheader.writeUInt16LE(1, 20);\nheader.writeUInt16LE(numChannels, 22);\nheader.writeUInt32LE(sampleRate, 24);\nheader.writeUInt32LE(byteRate, 28);\nheader.writeUInt16LE(blockAlign, 32);\nheader.writeUInt16LE(bitsPerSample, 34);\nheader.write('data', 36);\nheader.writeUInt32LE(pcm.length, 40);\n\nconst wav = Buffer.concat([header, pcm]);\nreturn [{\n  json: { summary, audioBytes: pcm.length, sampleRate },\n  binary: { audio: { data: wav.toString('base64'), mimeType: 'audio/wav', fileName: 'sebastian-briefing.wav', fileExtension: 'wav' } }\n}];"
       }
@@ -199,17 +266,24 @@
       "name": "Send Audio",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [2352, 208],
+      "position": [
+        2352,
+        208
+      ],
       "parameters": {
         "resource": "message",
         "operation": "sendAudio",
         "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
         "binaryData": true,
         "binaryPropertyName": "audio",
-        "additionalFields": { "caption": "Sebastian Morning Briefing" }
+        "additionalFields": {
+          "caption": "Sebastian Morning Briefing"
+        }
       },
       "credentials": {
-        "telegramApi": { "name": "Telegram Bot (Sebastian)" }
+        "telegramApi": {
+          "name": "Telegram Bot (Sebastian)"
+        }
       }
     },
     {
@@ -217,14 +291,19 @@
       "name": "Play on Mac",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [2352, 640],
+      "position": [
+        2352,
+        640
+      ],
       "parameters": {
         "method": "POST",
         "url": "http://host.docker.internal:8765/play",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ ({ \"audio\": $input.first().binary.audio.data }) }}",
-        "options": { "timeout": 10000 }
+        "options": {
+          "timeout": 10000
+        }
       }
     },
     {
@@ -232,7 +311,10 @@
       "name": "Send Text Summary",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [2352, 448],
+      "position": [
+        2352,
+        448
+      ],
       "parameters": {
         "resource": "message",
         "operation": "sendMessage",
@@ -241,35 +323,224 @@
         "additionalFields": {}
       },
       "credentials": {
-        "telegramApi": { "name": "Telegram Bot (Sebastian)" }
+        "telegramApi": {
+          "name": "Telegram Bot (Sebastian)"
+        }
+      }
+    },
+    {
+      "id": "weather",
+      "name": "Get Weather",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        272,
+        640
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.open-meteo.com/v1/forecast",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "latitude",
+              "value": "13.7563"
+            },
+            {
+              "name": "longitude",
+              "value": "100.5018"
+            },
+            {
+              "name": "current",
+              "value": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation"
+            },
+            {
+              "name": "daily",
+              "value": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum"
+            },
+            {
+              "name": "timezone",
+              "value": "Asia/Bangkok"
+            },
+            {
+              "name": "forecast_days",
+              "value": "1"
+            }
+          ]
+        }
       }
     }
   ],
   "connections": {
     "Every Morning 9AM": {
-      "main": [[
-        { "node": "Get Emails", "type": "main", "index": 0 },
-        { "node": "Get Calendar Events", "type": "main", "index": 0 },
-        { "node": "Get Task Lists", "type": "main", "index": 0 }
-      ]]
+      "main": [
+        [
+          {
+            "node": "Get Emails",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Calendar Events",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Task Lists",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Weather",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
-    "Get Emails":          { "main": [[{ "node": "Merge All Data", "type": "main", "index": 0 }]] },
-    "Get Calendar Events": { "main": [[{ "node": "Merge All Data", "type": "main", "index": 1 }]] },
-    "Get Task Lists":      { "main": [[{ "node": "Split Task Lists", "type": "main", "index": 0 }]] },
-    "Split Task Lists":    { "main": [[{ "node": "Get Tasks Per List", "type": "main", "index": 0 }]] },
-    "Get Tasks Per List":  { "main": [[{ "node": "Merge All Data", "type": "main", "index": 2 }]] },
-    "Merge All Data":      { "main": [[{ "node": "Build Gemini Prompt", "type": "main", "index": 0 }]] },
-    "Build Gemini Prompt": { "main": [[{ "node": "Gemini Summary", "type": "main", "index": 0 }]] },
-    "Gemini Summary":      { "main": [[{ "node": "Extract Summary Text", "type": "main", "index": 0 }]] },
-    "Extract Summary Text":{ "main": [[{ "node": "Gemini TTS", "type": "main", "index": 0 }]] },
-    "Gemini TTS":          { "main": [[{ "node": "Decode Audio", "type": "main", "index": 0 }]] },
+    "Get Emails": {
+      "main": [
+        [
+          {
+            "node": "Merge All Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Calendar Events": {
+      "main": [
+        [
+          {
+            "node": "Merge All Data",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Get Task Lists": {
+      "main": [
+        [
+          {
+            "node": "Split Task Lists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Task Lists": {
+      "main": [
+        [
+          {
+            "node": "Get Tasks Per List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Tasks Per List": {
+      "main": [
+        [
+          {
+            "node": "Merge All Data",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge All Data": {
+      "main": [
+        [
+          {
+            "node": "Build Gemini Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Gemini Prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Summary": {
+      "main": [
+        [
+          {
+            "node": "Extract Summary Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Summary Text": {
+      "main": [
+        [
+          {
+            "node": "Gemini TTS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini TTS": {
+      "main": [
+        [
+          {
+            "node": "Decode Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Decode Audio": {
-      "main": [[
-        { "node": "Send Audio", "type": "main", "index": 0 },
-        { "node": "Send Text Summary", "type": "main", "index": 0 },
-        { "node": "Play on Mac", "type": "main", "index": 0 }
-      ]]
+      "main": [
+        [
+          {
+            "node": "Send Audio",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Text Summary",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Play on Mac",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
-    "Play on Mac": {}
+    "Play on Mac": {},
+    "Get Weather": {
+      "main": [
+        [
+          {
+            "node": "Merge All Data",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    }
   }
 }
