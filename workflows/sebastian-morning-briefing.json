@@ -29,7 +29,7 @@
         "resource": "message",
         "operation": "getAll",
         "returnAll": false,
-        "limit": 10,
+        "limit": 20,
         "filters": { "q": "is:unread in:inbox" },
         "options": { "format": "full" }
       },
