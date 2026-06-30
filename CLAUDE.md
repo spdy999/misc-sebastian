@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-Sebastian is a self-hosted personal AI morning briefing system. n8n (Docker) orchestrates a daily 9 AM Asia/Bangkok workflow that reads Gmail + Google Calendar (Formula 1 calendar) + Google Tasks, summarizes with Gemini, converts to speech via Gemini TTS, and sends audio + text to Telegram and plays on Mac speakers.
+Sebastian is a self-hosted personal AI morning briefing system. n8n (Docker) orchestrates a daily 9 AM Asia/Bangkok workflow that reads Gmail + Google Calendar (Formula 1 calendar) + Google Tasks + Weather (Open-Meteo), summarizes with Gemini, converts to speech via Gemini TTS, and sends audio + text to Telegram and plays on Mac speakers.
 
 ## Common Commands
 
@@ -34,7 +34,7 @@ Everything lives in a single n8n workflow (`workflows/sebastian-morning-briefing
 
 **Data flow:**
 ```
-Schedule (9AM) → Gmail + Get Calendar Events + Get Task Lists (parallel)
+Schedule (9AM) → Gmail + Get Calendar Events + Get Task Lists + Get Weather (parallel)
                                                  → Split Task Lists → Get Tasks Per List
               → Merge → Build Gemini Prompt (Code node)
               → Gemini Summary (HTTP Request) → Extract Summary Text (Code node)
@@ -48,8 +48,9 @@ Schedule (9AM) → Gmail + Get Calendar Events + Get Task Lists (parallel)
 - **Get Task Lists**: HTTP Request to `tasks.googleapis.com/tasks/v1/users/@me/lists` — fetches all task lists, not just `@default`.
 - **Split Task Lists**: Code node that splits the list response into one item per list (`{ listId, listTitle }`).
 - **Get Tasks Per List**: HTTP Request to `tasks.googleapis.com/tasks/v1/lists/{{ encodeURIComponent($json.listId) }}/tasks` — runs once per list.
-- **Merge All Data**: `mode=append`, `numberInputs=3` (one per data source).
-- **Build Gemini Prompt**: Tasks filtered to due-today only using Bangkok-timezone date string (`en-CA` locale). Tasks response is `{ kind: "tasks#tasks", items: [...] }` — must unwrap `items`.
+- **Get Weather**: HTTP GET to `https://api.open-meteo.com/v1/forecast` — Bangkok coords (`lat=13.7563, lon=100.5018`), no API key. Fetches `current` (temp, feels-like, humidity, wind, precip, weather_code) and `daily` (max/min temp, precipitation_sum). Identified in Build Gemini Prompt by presence of `current` + `daily` + `latitude` fields.
+- **Merge All Data**: `mode=append`, `numberInputs=4` (emails, calendar, tasks, weather).
+- **Build Gemini Prompt**: Tasks filtered to due-today only using Bangkok-timezone date string (`en-CA` locale). Tasks response is `{ kind: "tasks#tasks", items: [...] }` — must unwrap `items`. Weather section uses WMO code map to convert numeric `weather_code` to text (e.g. `80` → `"Rain showers"`).
 - **Gemini Summary**: `gemini-2.5-flash` (current). `gemini-2.5-flash-lite` is the lighter fallback. Uses `maxOutputTokens: 2048`.
 - **Extract Summary Text**: Uses `parts.find(p => !p.thought && p.text)` to skip thinking parts from thinking models.
 - **Gemini TTS**: `gemini-2.5-flash-preview-tts`, voice `Charon`. Returns raw PCM audio — little-endian (do NOT byte-swap). TTS models do NOT support `systemInstruction`. The Decode Audio code node wraps it in a WAV header; `sampleRate` must go at header offset 24, not 26.
