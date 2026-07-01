@@ -120,6 +120,8 @@ curl -s -X POST http://localhost:5678/rest/workflows/Nnzl9xlORvTjLg5g/run \
 - Activate uses `POST /rest/workflows/{id}/activate` with `{"versionId": "<versionId>"}` in body
 - Execution `resultData.runData` is always empty via API (too large) — inspect `workflowData` from the execution snapshot instead to debug node config
 - To find error node: parse `data.data` as JSON (it's a serialized list), scan for strings matching error keywords
+- `push_workflow.py` must be followed by an activate call — PATCH alone with `active: false` in the JSON silently deregisters crons. `push_workflow.py` now calls activate automatically.
+- If 9 AM trigger is missed: check `docker logs n8n | grep -E "Deregistered|Activated"` — "Deregistered" with no re-activation after startup = cron not running. Fix: deactivate + activate via API.
 
 ## Gemini Model Notes
 
