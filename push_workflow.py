@@ -61,6 +61,10 @@ def push(token, version_id):
     return resp["data"]["versionId"]
 
 
+def activate(token, version_id):
+    request("POST", f"/rest/workflows/{WORKFLOW_ID}/activate", body={"versionId": version_id}, token=token)
+
+
 def main():
     env = load_env()
     print("Logging in...")
@@ -71,6 +75,9 @@ def main():
 
     print(f"Pushing {WORKFLOW_FILE}...")
     new_version_id = push(token, version_id)
+
+    print("Activating workflow...")
+    activate(token, new_version_id)
 
     print(f"Done. New versionId: {new_version_id}")
 
