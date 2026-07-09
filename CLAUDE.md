@@ -68,6 +68,15 @@ pmset -g sched
 
 This is necessary when running on battery with the lid closed — without it, macOS sleeps before 9 AM and n8n misses the cron trigger.
 
+**Caveat:** Apple Silicon enters *hibernation* (not regular sleep) on battery + lid closed. pmset wake alarms are ignored in hibernation. To make scheduled wakes reliable on battery, disable hibernation:
+
+```bash
+sudo pmset -b hibernatemode 0   # regular sleep on battery (not hibernate)
+sudo pmset -b standby 0         # disable standby
+```
+
+Without this, the 9 AM trigger only fires if the Mac is plugged in or the lid is open at 9 AM.
+
 ## Docker / Container Notes
 
 - `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` must be set in `docker-compose.yml` environment to allow `$env.TELEGRAM_CHAT_ID` in node expressions (blocked by default in n8n 2.27.4).
