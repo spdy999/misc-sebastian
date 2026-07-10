@@ -4,12 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-Sebastian is a self-hosted personal AI morning briefing system. n8n (Docker) orchestrates a daily 9 AM Asia/Bangkok workflow that reads Gmail + Google Calendar (Formula 1 calendar) + Google Tasks + Weather (Open-Meteo), summarizes with Gemini, converts to speech via Gemini TTS, and sends audio + text to Telegram and plays on Mac speakers.
+Sebastian is a self-hosted personal AI morning briefing system. n8n (Docker) orchestrates a daily 11 AM Asia/Bangkok workflow that reads Gmail + Google Calendar (Formula 1 calendar) + Google Tasks + Weather (Open-Meteo), summarizes with Gemini, converts to speech via Gemini TTS, and sends audio + text to Telegram and plays on Mac speakers.
 
 ## Common Commands
 
 ```bash
-# Start n8n
+# Full idempotent setup — containers, provisioning, LaunchAgents, pmset.
+# Safe to re-run any time, including after recreating the container.
+./setup.sh
+
+# Start n8n only
 docker compose up -d
 
 # Stop
@@ -18,15 +22,17 @@ docker compose down
 # Logs
 docker compose logs -f n8n
 
-# First-time setup (after starting n8n)
+# First-time env config (before setup.sh)
 cp .env.example .env   # fill in values
-python3 provision.py   # creates credentials + imports workflow
+
+# Force cron re-registration (deactivate + activate cycle)
+python3 morning_guard.py --ensure-active
 
 # Mac audio server (auto-starts via LaunchAgent, manual start if needed)
 python3 audio_server.py
 ```
 
-After `provision.py`, open http://localhost:5678/credentials and manually authorize the three Google OAuth2 credentials in the browser — this cannot be automated.
+After provisioning a fresh DB (new `n8n_data` volume), open http://localhost:5678/credentials and manually authorize the three Google OAuth2 credentials in the browser — this cannot be automated. The named volume survives `docker compose down` / container recreation; only `docker compose down -v` wipes it.
 
 ## Architecture
 
@@ -34,7 +40,7 @@ Everything lives in a single n8n workflow (`workflows/sebastian-morning-briefing
 
 **Data flow:**
 ```
-Schedule (9AM) → Gmail + Get Calendar Events + Get Task Lists + Get Weather (parallel)
+Schedule (11AM) → Gmail + Get Calendar Events + Get Task Lists + Get Weather (parallel)
                                                  → Split Task Lists → Get Tasks Per List
               → Merge → Build Gemini Prompt (Code node)
               → Gemini Summary (HTTP Request) → Extract Summary Text (Code node)
@@ -56,46 +62,44 @@ Schedule (9AM) → Gmail + Get Calendar Events + Get Task Lists + Get Weather (p
 - **Gemini TTS**: `gemini-2.5-flash-preview-tts`, voice `Charon`. Returns raw PCM audio — little-endian (do NOT byte-swap). TTS models do NOT support `systemInstruction`. The Decode Audio code node wraps it in a WAV header; `sampleRate` must go at header offset 24, not 26.
 - **Play on Mac**: HTTP POST to `http://host.docker.internal:8765/play` with `$input.first().binary.audio.data` (base64 WAV). Handled by `audio_server.py` running as a LaunchAgent.
 
-## Mac Wake Schedule
+## Mac Wake Schedule + Morning Guard
 
-The Mac is scheduled to wake before n8n fires and sleep after it completes:
+Three layers keep the 11 AM trigger reliable on battery with the lid closed:
 
-```bash
-sudo pmset repeat wake MTWRFSU 08:55:00 sleep MTWRFSU 09:15:00
-# Verify:
-pmset -g sched
-```
+1. **pmset wake** at 10:55 (sleep at 11:15) — set by `setup.sh`:
+   ```bash
+   sudo pmset repeat wake MTWRFSU 10:55:00 sleep MTWRFSU 11:15:00
+   pmset -g sched   # verify
+   ```
+2. **Morning guard LaunchAgent** (`com.sebastian.morningguard`, from `launchd/`) fires at 10:55 wrapped in `caffeinate -u -i`. **This is essential**: on battery + lid closed, a pmset wake is only a *DarkWake* and macOS goes back to sleep within ~6 seconds (observed 2026-07-10: pmset woke the Mac at 08:55:00, it re-entered sleep at 08:55:06, and the 9 AM cron never fired). `caffeinate -u` promotes the DarkWake to a full wake and holds it until the guard exits (~11:12). The guard (`morning_guard.py`) also: runs `docker compose up -d`, waits for n8n, cycles deactivate→activate to guarantee cron registration, and at 11:04 triggers the briefing manually if no execution started since 10:50. Logs: `/tmp/sebastian-guard.log`.
+3. **Hibernation off on battery** — Apple Silicon ignores RTC wake alarms in hibernation/standby:
+   ```bash
+   sudo pmset -b hibernatemode 0   # regular sleep on battery (not hibernate)
+   sudo pmset -b standby 0         # disable standby
+   ```
 
-This is necessary when running on battery with the lid closed — without it, macOS sleeps before 9 AM and n8n misses the cron trigger.
-
-**Caveat:** Apple Silicon enters *hibernation* (not regular sleep) on battery + lid closed. pmset wake alarms are ignored in hibernation. To make scheduled wakes reliable on battery, disable hibernation:
-
-```bash
-sudo pmset -b hibernatemode 0   # regular sleep on battery (not hibernate)
-sudo pmset -b standby 0         # disable standby
-```
-
-Without this, the 9 AM trigger only fires if the Mac is plugged in or the lid is open at 9 AM.
+The briefing time lives in four places that must stay in sync: the workflow cron (`0 11 * * *`), `morning_guard.py` time constants, `launchd/com.sebastian.morningguard.plist` (10:55), and the pmset schedule in `setup.sh`.
 
 ## Docker / Container Notes
 
 - `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` must be set in `docker-compose.yml` environment to allow `$env.TELEGRAM_CHAT_ID` in node expressions (blocked by default in n8n 2.27.4).
 - Use `docker stop sebastian-n8n && docker rm sebastian-n8n && docker compose up -d` (not `docker start`) to pick up env var changes — `docker start` reuses the old container.
-- Removing the container wipes the SQLite DB. Run `provision.py` to restore, then re-authorize Google OAuth creds in browser.
+- The SQLite DB lives in the `n8n_data` named volume and survives container recreation. Only `docker compose down -v` (or `docker volume rm`) wipes it — then run `./setup.sh` and re-authorize Google OAuth creds in browser.
+- After ANY container recreation, run `python3 morning_guard.py --ensure-active` (or `./setup.sh`) — the DB can say `active=true` while no cron is registered.
 
 ## Mac Audio Server
 
-`audio_server.py` listens on port 8765, receives base64 WAV via POST `/play`, and plays with `afplay`. It runs as a LaunchAgent that starts at login:
+`audio_server.py` listens on port 8765, receives base64 WAV via POST `/play`, and plays with `afplay`. It runs as a LaunchAgent that starts at login. Both LaunchAgents are templated in `launchd/` (with `__REPO__` / `__PYTHON__` placeholders) and installed by `setup.sh`:
 
 ```bash
-# Install (already done)
-cp ~/Library/LaunchAgents/com.sebastian.audioserver.plist  # already in place
-launchctl load ~/Library/LaunchAgents/com.sebastian.audioserver.plist
+# Install / reinstall both agents
+./setup.sh
 
-# Check it's running
-launchctl list | grep sebastian
+# Check they're running
+launchctl list | grep sebastian   # audioserver + morningguard
 # Logs
 cat /tmp/sebastian-audio.log
+cat /tmp/sebastian-guard.log
 ```
 
 ## Modifying the Workflow via API
@@ -116,7 +120,7 @@ curl -s -X PATCH http://localhost:5678/rest/workflows/Nnzl9xlORvTjLg5g \
   -d @/tmp/workflow.json
 
 # Trigger manual run (always re-fetch workflow first, write payload to file)
-json.dump({"workflowData": wf, "runData": None, "startNodes": ["Every Morning 9AM"], "destinationNode": ""}, open('/tmp/run.json','w'))
+json.dump({"workflowData": wf, "runData": None, "startNodes": ["Every Morning 11AM"], "destinationNode": ""}, open('/tmp/run.json','w'))
 curl -s -X POST http://localhost:5678/rest/workflows/Nnzl9xlORvTjLg5g/run \
   -H "Cookie: n8n-auth=<JWT>" \
   -H "Content-Type: application/json" \
@@ -129,8 +133,9 @@ curl -s -X POST http://localhost:5678/rest/workflows/Nnzl9xlORvTjLg5g/run \
 - Activate uses `POST /rest/workflows/{id}/activate` with `{"versionId": "<versionId>"}` in body
 - Execution `resultData.runData` is always empty via API (too large) — inspect `workflowData` from the execution snapshot instead to debug node config
 - To find error node: parse `data.data` as JSON (it's a serialized list), scan for strings matching error keywords
-- `push_workflow.py` must be followed by an activate call — PATCH alone with `active: false` in the JSON silently deregisters crons. `push_workflow.py` now calls activate automatically.
-- If 9 AM trigger is missed: check `docker logs n8n | grep -E "Deregistered|Activated"` — "Deregistered" with no re-activation after startup = cron not running. Fix: deactivate + activate via API.
+- **PATCH always deregisters crons, and `POST /activate` on an already-active workflow is a silent NO-OP** (returns `active: true` but registers nothing). Verified 2026-07-10 by setting a cron 2 min out. Any activate must be preceded by `POST /rest/workflows/{id}/deactivate` — `provision.py`, `push_workflow.py`, and `morning_guard.py` all cycle deactivate→activate now.
+- The "Activated workflow ..." log line only appears at n8n startup, NOT on API activation — its absence after an API activate proves nothing. To verify cron registration, temporarily set the cron a couple of minutes out and watch for a `trigger`-mode execution.
+- If the 11 AM trigger is missed: check `/tmp/sebastian-guard.log` first (the guard should have caught it), then `docker logs sebastian-n8n | grep Deregistered`. Fix: `python3 morning_guard.py --ensure-active`.
 
 ## Gemini Model Notes
 
