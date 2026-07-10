@@ -205,6 +205,9 @@ def main():
     print("\n[4/4] Activating workflow...")
     wf_full = curl("GET", f"/rest/workflows/{wf_id}", token=token)
     version_id = (wf_full.get("data") or wf_full).get("versionId")
+    # Cycle deactivate -> activate: the PATCH above deregisters crons but may
+    # leave active=true, and activating an already-active workflow is a no-op.
+    curl("POST", f"/rest/workflows/{wf_id}/deactivate", {"versionId": version_id}, token)
     act = curl("POST", f"/rest/workflows/{wf_id}/activate", {"versionId": version_id}, token)
     active = (act.get("data") or act).get("active")
     print(f"  Active: {active}")
@@ -214,7 +217,7 @@ def main():
 Done! Sebastian is running.
 
   Workflow:  http://localhost:5678/workflow/{wf_id}
-  Schedule:  09:00 Asia/Bangkok daily
+  Schedule:  11:00 Asia/Bangkok daily
 
 IMPORTANT — authorize Google credentials in the browser:
   1. Open http://localhost:5678/credentials

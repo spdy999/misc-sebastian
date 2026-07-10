@@ -7,7 +7,7 @@
   "nodes": [
     {
       "id": "trigger",
-      "name": "Every Morning 9AM",
+      "name": "Every Morning 11AM",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -19,7 +19,7 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "0 9 * * *"
+              "expression": "0 11 * * *"
             }
           ]
         }
@@ -373,32 +373,6 @@
     }
   ],
   "connections": {
-    "Every Morning 9AM": {
-      "main": [
-        [
-          {
-            "node": "Get Emails",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Get Calendar Events",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Get Task Lists",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Get Weather",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Get Emails": {
       "main": [
         [
@@ -538,6 +512,32 @@
             "node": "Merge All Data",
             "type": "main",
             "index": 3
+          }
+        ]
+      ]
+    },
+    "Every Morning 11AM": {
+      "main": [
+        [
+          {
+            "node": "Get Emails",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Calendar Events",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Task Lists",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Weather",
+            "type": "main",
+            "index": 0
           }
         ]
       ]

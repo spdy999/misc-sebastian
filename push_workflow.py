@@ -62,6 +62,13 @@ def push(token, version_id):
 
 
 def activate(token, version_id):
+    # PATCH deregisters crons but can leave active=true in the DB, and
+    # activate on an already-active workflow is a silent no-op. Deactivate
+    # first so the cron is always freshly registered.
+    try:
+        request("POST", f"/rest/workflows/{WORKFLOW_ID}/deactivate", body={"versionId": version_id}, token=token)
+    except SystemExit:
+        pass  # already inactive
     request("POST", f"/rest/workflows/{WORKFLOW_ID}/activate", body={"versionId": version_id}, token=token)
 
 
