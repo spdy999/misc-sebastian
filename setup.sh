@@ -6,7 +6,7 @@
 #   - docker-compose.yml     → n8n container (data persists in n8n_data volume)
 #   - provision.py           → credentials + workflow import + activation
 #   - launchd/*.plist        → audio server + morning guard LaunchAgents
-#   - pmset                  → wake 10:55 / sleep 11:15 daily (needs sudo)
+#   - pmset                  → wake 10:55 daily (needs sudo)
 #
 # Note: if the n8n_data volume was deleted (docker compose down -v), the
 # Google OAuth credentials must be re-authorized in the browser afterwards:
@@ -43,12 +43,12 @@ echo "== [4/4] Power schedule (sudo) =="
 # the wake until ~11:12. hibernatemode 0 + standby 0 on battery are required
 # on Apple Silicon: RTC wake alarms are ignored in hibernation/standby.
 if sudo -n true 2>/dev/null || [ -t 0 ]; then
-    sudo pmset repeat wake MTWRFSU 10:55:00 sleep MTWRFSU 11:15:00
+    sudo pmset repeat wake MTWRFSU 10:55:00
     sudo pmset -b hibernatemode 0 standby 0
     pmset -g sched
 else
     echo "  SKIPPED (no sudo in non-interactive shell). Run manually:"
-    echo "    sudo pmset repeat wake MTWRFSU 10:55:00 sleep MTWRFSU 11:15:00"
+    echo "    sudo pmset repeat wake MTWRFSU 10:55:00"
     echo "    sudo pmset -b hibernatemode 0 standby 0"
 fi
 

@@ -41,7 +41,7 @@ TRIGGER_NODE = "Every Morning 11AM"
 REPO = os.path.dirname(os.path.abspath(__file__))
 
 # These must stay in sync with the briefing cron (0 11 * * *), the LaunchAgent
-# StartCalendarInterval (10:55), and the pmset wake/sleep schedule (10:55/11:15).
+# StartCalendarInterval (10:55), and the pmset wake schedule (10:55).
 FALLBACK_CHECK_AT = (11, 4)   # trigger fallback run if nothing ran by this time
 RUN_WINDOW_START = (10, 50)   # executions after this count as "today's briefing"
 HOLD_UNTIL = (11, 12)         # keep the wake assertion until the audio is done

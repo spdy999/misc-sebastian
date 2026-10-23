@@ -66,9 +66,9 @@ Schedule (11AM) → Gmail + Get Calendar Events + Get Task Lists + Get Weather (
 
 Three layers keep the 11 AM trigger reliable on battery with the lid closed:
 
-1. **pmset wake** at 10:55 (sleep at 11:15) — set by `setup.sh`:
+1. **pmset wake** at 10:55 (no scheduled sleep) — set by `setup.sh`:
    ```bash
-   sudo pmset repeat wake MTWRFSU 10:55:00 sleep MTWRFSU 11:15:00
+   sudo pmset repeat wake MTWRFSU 10:55:00
    pmset -g sched   # verify
    ```
 2. **Morning guard LaunchAgent** (`com.sebastian.morningguard`, from `launchd/`) fires at 10:55 wrapped in `caffeinate -u -i`. **This is essential**: on battery + lid closed, a pmset wake is only a *DarkWake* and macOS goes back to sleep within ~6 seconds (observed 2026-07-10: pmset woke the Mac at 08:55:00, it re-entered sleep at 08:55:06, and the 9 AM cron never fired). `caffeinate -u` promotes the DarkWake to a full wake and holds it until the guard exits (~11:12). The guard (`morning_guard.py`) also: runs `docker compose up -d`, waits for n8n, cycles deactivate→activate to guarantee cron registration, and at 11:04 triggers the briefing manually if no execution started since 10:50. Logs: `/tmp/sebastian-guard.log`.
